@@ -51,6 +51,15 @@ Item {
         target: Scrcpy
     }
 
+    Connections {
+        function onDeviceIdChanged(): void {
+            if (SecondScreen.isRunning(root.askedMirror))
+                root.askedMirror = "";
+        }
+
+        target: SecondScreen
+    }
+
     ColumnLayout {
         id: layout
 
@@ -295,25 +304,66 @@ Item {
                     spacing: Tokens.spacing.small
 
                     IconButton {
-                        visible: !KdeConnect.usingCaelestiaConnect || KdeConnect.ccLoaded(dev.modelData, "ping")
-                        type: IconButton.Tonal
+                        readonly property bool on: SecondScreen.isRunning(dev.modelData.id)
+
+                        visible: on || (SecondScreen.available && SecondScreen.deviceId === "")
+                        type: on ? IconButton.Filled : IconButton.Tonal
                         isRound: true
-                        icon: "notifications_active"
+                        disabled: Scrcpy.isBusy(dev.modelData.id)
+                        icon: on ? "desktop_access_disabled" : "add_to_queue"
                         onClicked: {
-                            KdeConnect.ping(dev.modelData.id, null);
-                            Toaster.toast(Tr.tr("Ping sent"), dev.modelData.name, "notifications_active", Toast.Info);
+                            if (on) {
+                                SecondScreen.stop();
+                            } else {
+                                root.askedMirror = dev.modelData.id;
+                                SecondScreen.start(dev.modelData.id);
+                            }
                         }
                     }
 
                     IconButton {
-                        visible: !KdeConnect.usingCaelestiaConnect || KdeConnect.ccLoaded(dev.modelData, "findmyphone")
-                        type: IconButton.Tonal
+                        readonly property bool on: Scrcpy.isRunning(dev.modelData.id) && !Scrcpy.isDesktop(dev.modelData.id)
+
+                        visible: Scrcpy.available
+                        type: on ? IconButton.Filled : IconButton.Tonal
                         isRound: true
-                        icon: "ring_volume"
+                        disabled: Scrcpy.isBusy(dev.modelData.id) || Scrcpy.isDesktop(dev.modelData.id)
+                        icon: on ? "stop_screen_share" : "screen_share"
                         onClicked: {
-                            KdeConnect.ring(dev.modelData.id, null);
-                            Toaster.toast(Tr.tr("Ringing %1").arg(dev.modelData.name), "", "ring_volume", Toast.Info);
+                            if (on) {
+                                Scrcpy.stop(dev.modelData.id);
+                            } else {
+                                root.askedMirror = dev.modelData.id;
+                                Scrcpy.start(dev.modelData.id);
+                            }
                         }
+                    }
+
+                    IconButton {
+                        readonly property bool on: Scrcpy.isDesktop(dev.modelData.id)
+
+                        visible: Scrcpy.available
+                        type: on ? IconButton.Filled : IconButton.Tonal
+                        isRound: true
+                        disabled: Scrcpy.isBusy(dev.modelData.id) || (Scrcpy.isRunning(dev.modelData.id) && !on)
+                        icon: on ? "stop_screen_share" : "desktop_windows"
+                        onClicked: {
+                            if (on) {
+                                Scrcpy.stop(dev.modelData.id);
+                            } else {
+                                root.askedMirror = dev.modelData.id;
+                                Scrcpy.start(dev.modelData.id, true);
+                            }
+                        }
+                    }
+
+                    IconButton {
+                        visible: !KdeConnect.usingCaelestiaConnect || KdeConnect.ccLoaded(dev.modelData, "sftp")
+                        type: dev.mounted ? IconButton.Filled : IconButton.Tonal
+                        isRound: true
+                        disabled: dev.mountBusy
+                        icon: dev.mountBusy ? "hourglass_top" : "folder_open"
+                        onClicked: KdeConnect.browse(dev.modelData.id)
                     }
 
                     IconButton {
@@ -336,35 +386,11 @@ Item {
                     }
 
                     IconButton {
-                        visible: !KdeConnect.usingCaelestiaConnect || KdeConnect.ccLoaded(dev.modelData, "sftp")
-                        type: dev.mounted ? IconButton.Filled : IconButton.Tonal
-                        isRound: true
-                        disabled: dev.mountBusy
-                        icon: dev.mountBusy ? "hourglass_top" : "folder_open"
-                        onClicked: KdeConnect.browse(dev.modelData.id)
-                    }
-
-                    IconButton {
                         visible: KdeConnect.usingCaelestiaConnect && KdeConnect.hasApp && KdeConnect.ccLoaded(dev.modelData, "sms")
                         type: IconButton.Tonal
                         isRound: true
                         icon: "sms"
                         onClicked: KdeConnect.openApp(["--device", dev.modelData.id, "--page", "messages"])
-                    }
-
-                    IconButton {
-                        visible: Scrcpy.available
-                        type: Scrcpy.isRunning(dev.modelData.id) ? IconButton.Filled : IconButton.Tonal
-                        isRound: true
-                        icon: Scrcpy.isRunning(dev.modelData.id) ? "stop_screen_share" : "screen_share"
-                        onClicked: {
-                            if (Scrcpy.isRunning(dev.modelData.id)) {
-                                Scrcpy.stop(dev.modelData.id);
-                            } else {
-                                root.askedMirror = dev.modelData.id;
-                                Scrcpy.start(dev.modelData.id);
-                            }
-                        }
                     }
                 }
 
