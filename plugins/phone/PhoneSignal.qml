@@ -4,8 +4,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// How good each phone's mobile signal is, and over what. KDE Connect has it once the phone has reported
-// it, which takes a permission in the phone's app, so a phone may well have nothing here
+// How good each phone's mobile signal is, and over what. On caelestia-connect this arrives live
+// in the device state; on kdeconnectd it is read from D-Bus.
 Singleton {
     id: root
 
@@ -33,6 +33,20 @@ Singleton {
     }
 
     function refresh(): void {
+        if (KdeConnect.usingCaelestiaConnect) {
+            const next = {};
+            for (const device of KdeConnect.devices) {
+                if ((device.signalStrength ?? -1) >= 0)
+                    next[device.id] = {
+                        type: device.signalType ?? "",
+                        strength: device.signalStrength
+                    };
+            }
+            if (JSON.stringify(next) !== JSON.stringify(root.signals))
+                root.signals = next;
+            return;
+        }
+
         const next = {};
         for (const device of KdeConnect.devices)
             if (signals[device.id])
@@ -52,11 +66,16 @@ Singleton {
             root.refresh();
         }
 
+        function onActiveBackendChanged(): void {
+            root.signals = {};
+            root.refresh();
+        }
+
         target: KdeConnect
     }
 
     Timer {
-        running: KdeConnect.devices.length > 0
+        running: !KdeConnect.usingCaelestiaConnect && KdeConnect.devices.length > 0
         interval: 30000
         repeat: true
         onTriggered: root.refresh()

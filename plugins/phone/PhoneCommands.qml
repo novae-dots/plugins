@@ -3,7 +3,6 @@ pragma Singleton
 import QtCore
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Caelestia.I18n
 
 // What the phone can run on this computer. The KDE Connect app lists whatever is in the daemon's
@@ -62,7 +61,30 @@ Singleton {
         PhoneSettings.values.commandDevices = [];
     }
 
+    function writeCaelestiaConnect(deviceId: string, on: bool): void {
+        const dev = KdeConnect.allPaired.find(d => d.id === deviceId);
+        const rc = dev?.plugins?.find(p => p.id === "runcommand");
+        const current = rc?.values?.commands;
+        if (!current || typeof current !== "object")
+            return;
+
+        const next = {};
+        for (const key of Object.keys(current))
+            if (!key.startsWith(prefix))
+                next[key] = current[key];
+        if (on)
+            Object.assign(next, commands);
+
+        if (JSON.stringify(next) !== JSON.stringify(current))
+            KdeConnect.setRunCommands(deviceId, next);
+    }
+
     function write(deviceId: string, on: bool): void {
+        if (KdeConnect.usingCaelestiaConnect) {
+            writeCaelestiaConnect(deviceId, on);
+            return;
+        }
+
         if (!/^\w+$/.test(deviceId))
             return;
 
@@ -113,6 +135,10 @@ Singleton {
 
     Connections {
         function onDevicesChanged(): void {
+            root.sync();
+        }
+
+        function onActiveBackendChanged(): void {
             root.sync();
         }
 

@@ -8,6 +8,27 @@ import qs.modules.nexus.common
 ColumnLayout {
     id: root
 
+    readonly property list<MenuItem> backends: [
+        MenuItem {
+            readonly property string value: "auto"
+
+            text: Tr.tr("Automatic")
+            icon: "auto_awesome"
+        },
+        MenuItem {
+            readonly property string value: "kdeconnect"
+
+            text: "KDE Connect"
+            icon: "smartphone"
+        },
+        MenuItem {
+            readonly property string value: "caelestia-connect"
+
+            text: "Caelestia Connect"
+            icon: "phonelink"
+        }
+    ]
+
     readonly property list<MenuItem> sides: [
         MenuItem {
             readonly property string value: "right"
@@ -41,8 +62,28 @@ ColumnLayout {
         text: Tr.tr("Phone share")
     }
 
-    ToggleRow {
+    SelectRow {
         first: true
+        label: Tr.tr("Backend")
+        subtext: {
+            const active = KdeConnect.usingCaelestiaConnect ? "Caelestia Connect" : "KDE Connect";
+            if (!KdeConnect.available)
+                return Tr.tr("Using %1 (not running)").arg(active);
+            return Tr.tr("Using %1").arg(active);
+        }
+        menuItems: root.backends
+        active: root.backends.find(b => b.value === PhoneSettings.values.backend) ?? root.backends[0]
+        onSelected: item => PhoneSettings.values.backend = item.value
+    }
+
+    ToggleRow {
+        text: Tr.tr("Show taskbar icon")
+        subtext: Tr.tr("Display phone status and quick actions in the taskbar and notch")
+        checked: PhoneSettings.values.showBarIcon
+        onToggled: PhoneSettings.values.showBarIcon = checked
+    }
+
+    ToggleRow {
         text: Tr.tr("Hide when no phone is connected")
         subtext: Tr.tr("Only show the phone card while a phone is in reach, including one waiting to be paired")
         checked: PhoneSettings.values.autoHide
