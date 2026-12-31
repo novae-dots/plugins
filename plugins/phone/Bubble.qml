@@ -17,7 +17,8 @@ Item {
     property real expandProg
     property bool mirrored
 
-    readonly property real detailWidth: detail.implicitWidth
+    // With room after it, as the text would otherwise run into the notch's rounded edge
+    readonly property real detailWidth: detail.implicitWidth + Tokens.padding.medium
 
     readonly property var request: KdeConnect.pairRequests[0] ?? null
     readonly property var transfer: KdeConnect.transfers[0] ?? null
