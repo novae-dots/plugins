@@ -8,26 +8,34 @@ import qs.modules.nexus.common
 ColumnLayout {
     id: root
 
-    readonly property list<MenuItem> backends: [
-        MenuItem {
-            readonly property string value: "auto"
+    MenuItem {
+        id: autoBackendItem
 
-            text: Tr.tr("Automatic")
-            icon: "auto_awesome"
-        },
-        MenuItem {
-            readonly property string value: "kdeconnect"
+        readonly property string value: "auto"
 
-            text: "KDE Connect"
-            icon: "smartphone"
-        },
-        MenuItem {
-            readonly property string value: "caelestia-connect"
+        text: Tr.tr("Automatic")
+        icon: "auto_awesome"
+    }
 
-            text: "Caelestia Connect"
-            icon: "phonelink"
+    Component {
+        id: backendItemComp
+
+        MenuItem {
+            property string value
         }
-    ]
+    }
+
+    readonly property list<MenuItem> backends: {
+        const items = [autoBackendItem];
+        for (const b of KdeConnect.backends) {
+            items.push(backendItemComp.createObject(root, {
+                value: b.backendId,
+                text: b.name,
+                icon: b.icon
+            }));
+        }
+        return items;
+    }
 
     readonly property list<MenuItem> sides: [
         MenuItem {
@@ -66,10 +74,9 @@ ColumnLayout {
         first: true
         label: Tr.tr("Backend")
         subtext: {
-            const active = KdeConnect.usingCaelestiaConnect ? "Caelestia Connect" : "KDE Connect";
             if (!KdeConnect.available)
-                return Tr.tr("Using %1 (not running)").arg(active);
-            return Tr.tr("Using %1").arg(active);
+                return Tr.tr("Using %1 (not running)").arg(KdeConnect.backendName);
+            return Tr.tr("Using %1").arg(KdeConnect.backendName);
         }
         menuItems: root.backends
         active: root.backends.find(b => b.value === PhoneSettings.values.backend) ?? root.backends[0]

@@ -17,47 +17,12 @@ import qs.utils
 Item {
     id: root
 
-    // The device whose screen mirroring was started from this popout, so errors can be toasted
-    property string askedMirror
-
     implicitWidth: 340
     implicitHeight: layout.implicitHeight
 
     Component.onCompleted: {
         if (Scrcpy.available)
             Scrcpy.refresh();
-    }
-
-    Connections {
-        function onFailed(device: string, error: string): void {
-            if (device !== root.askedMirror)
-                return;
-            root.askedMirror = "";
-            Toaster.toast(Tr.tr("Couldn't connect to the phone"), error, "error", Toast.Error);
-        }
-
-        function onPairingRequired(device: string): void {
-            if (device !== root.askedMirror)
-                return;
-            root.askedMirror = "";
-            Toaster.toast(Tr.tr("Couldn't connect to the phone"), Tr.tr("Start it from the phone card once, to pair wireless debugging"), "phonelink_lock", Toast.Warning);
-        }
-
-        function onSessionsChanged(): void {
-            if (Scrcpy.isRunning(root.askedMirror))
-                root.askedMirror = "";
-        }
-
-        target: Scrcpy
-    }
-
-    Connections {
-        function onDeviceIdChanged(): void {
-            if (SecondScreen.isRunning(root.askedMirror))
-                root.askedMirror = "";
-        }
-
-        target: SecondScreen
     }
 
     ColumnLayout {
@@ -75,7 +40,7 @@ Item {
 
             StyledText {
                 Layout.fillWidth: true
-                text: KdeConnect.usingCaelestiaConnect ? "Caelestia Connect" : "KDE Connect"
+                text: KdeConnect.backendName
                 font: Tokens.font.body.builders.medium.weight(Font.Medium).build()
             }
 
@@ -315,7 +280,7 @@ Item {
                             if (on) {
                                 SecondScreen.stop();
                             } else {
-                                root.askedMirror = dev.modelData.id;
+                                PhoneNotices.watch(dev.modelData.id);
                                 SecondScreen.start(dev.modelData.id);
                             }
                         }
@@ -333,7 +298,7 @@ Item {
                             if (on) {
                                 Scrcpy.stop(dev.modelData.id);
                             } else {
-                                root.askedMirror = dev.modelData.id;
+                                PhoneNotices.watch(dev.modelData.id);
                                 Scrcpy.start(dev.modelData.id);
                             }
                         }
@@ -351,14 +316,14 @@ Item {
                             if (on) {
                                 Scrcpy.stop(dev.modelData.id);
                             } else {
-                                root.askedMirror = dev.modelData.id;
+                                PhoneNotices.watch(dev.modelData.id);
                                 Scrcpy.start(dev.modelData.id, true);
                             }
                         }
                     }
 
                     IconButton {
-                        visible: !KdeConnect.usingCaelestiaConnect || KdeConnect.ccLoaded(dev.modelData, "sftp")
+                        visible: KdeConnect.supports(dev.modelData, "sftp")
                         type: dev.mounted ? IconButton.Filled : IconButton.Tonal
                         isRound: true
                         disabled: dev.mountBusy
@@ -367,7 +332,7 @@ Item {
                     }
 
                     IconButton {
-                        visible: !KdeConnect.usingCaelestiaConnect || KdeConnect.ccLoaded(dev.modelData, "share")
+                        visible: KdeConnect.supports(dev.modelData, "share")
                         type: IconButton.Tonal
                         isRound: true
                         icon: "upload_file"
@@ -375,18 +340,20 @@ Item {
                     }
 
                     IconButton {
-                        visible: !KdeConnect.usingCaelestiaConnect || KdeConnect.ccLoaded(dev.modelData, "clipboard")
+                        visible: KdeConnect.supports(dev.modelData, "clipboard")
                         type: IconButton.Tonal
                         isRound: true
                         icon: "content_paste_go"
-                        onClicked: {
-                            KdeConnect.sendClipboard(dev.modelData.id, null);
-                            Toaster.toast(Tr.tr("Clipboard sent"), dev.modelData.name, "content_paste_go", Toast.Info);
-                        }
+                        onClicked: KdeConnect.sendClipboard(dev.modelData.id, ok => {
+                            if (ok)
+                                Toaster.toast(Tr.tr("Clipboard sent"), dev.modelData.name, "content_paste_go", Toast.Info);
+                            else
+                                Toaster.toast(Tr.tr("The phone did not respond"), dev.modelData.name, "error", Toast.Error);
+                        })
                     }
 
                     IconButton {
-                        visible: KdeConnect.usingCaelestiaConnect && KdeConnect.hasApp && KdeConnect.ccLoaded(dev.modelData, "sms")
+                        visible: KdeConnect.hasApp && KdeConnect.supports(dev.modelData, "sms")
                         type: IconButton.Tonal
                         isRound: true
                         icon: "sms"
@@ -497,7 +464,7 @@ Item {
 
                 StyledText {
                     Layout.fillWidth: true
-                    text: Tr.tr(transfer.modelData.direction === "upload" ? "Sending %1" : "Receiving %1").arg(transfer.modelData.filename)
+                    text: transfer.modelData.direction === "upload" ? Tr.tr("Sending %1").arg(transfer.modelData.filename) : Tr.tr("Receiving %1").arg(transfer.modelData.filename)
                     elide: Text.ElideMiddle
                     font: Tokens.font.body.small
                 }
@@ -564,7 +531,7 @@ Item {
         // Open standalone Caelestia Connect app
         IconTextButton {
             Layout.fillWidth: true
-            visible: KdeConnect.usingCaelestiaConnect && KdeConnect.hasApp
+            visible: KdeConnect.hasApp
             isRound: true
             inactiveColour: Colours.palette.primaryContainer
             inactiveOnColour: Colours.palette.onPrimaryContainer

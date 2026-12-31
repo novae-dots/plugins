@@ -140,7 +140,7 @@ StyledRect {
                     Layout.fillWidth: true
                     text: {
                         if (!KdeConnect.available)
-                            return KdeConnect.usingCaelestiaConnect ? Tr.tr("Caelestia Connect is not running") : Tr.tr("KDE Connect is not running");
+                            return Tr.tr("%1 is not running").arg(KdeConnect.backendName);
                         if (KdeConnect.devices.length === 0)
                             return KdeConnect.unpairedDevices.length > 0 ? Tr.tr("Pair a device to share files") : Tr.tr("No phone connected");
                         if (KdeConnect.downloading)

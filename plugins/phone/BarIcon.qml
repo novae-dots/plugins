@@ -104,7 +104,7 @@ StyledRect {
         color: root.accent
 
         onClicked: {
-            if (KdeConnect.usingCaelestiaConnect && KdeConnect.hasApp)
+            if (KdeConnect.hasApp)
                 KdeConnect.openApp([]);
             else
                 KdeConnect.refresh();

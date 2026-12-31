@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import Quickshell.Io
 import Caelestia.Config
 import Caelestia.I18n
 import Caelestia.Scheme
@@ -26,9 +25,8 @@ WidgetCard {
     readonly property bool low: phone.charge >= 0 && phone.charge < 20 && !phone.charging
     readonly property color accent: phone.low ? Colours.palette.error : phone.charging ? Colours.palette.tertiary : Colours.palette.primary
 
-    // A phone that is paired but out of reach is not in kdeconnectd's reachable list, so its name is
-    // asked of kdeconnect-cli on KDE Connect, or read straight from pairedOffline on Caelestia Connect.
-    property string awayName
+    // A phone that is paired but out of reach, reported by the active backend
+    readonly property string awayName: KdeConnect.devices.length === 0 ? (KdeConnect.pairedOffline[0]?.name ?? "") : ""
 
     // What the last button press came to, shown on the button for a moment: "", "done" or "failed"
     property string ringResult
@@ -53,55 +51,10 @@ WidgetCard {
             KdeConnect.sendClipboard(phone.device.id, done);
     }
 
-    function refreshAway(): void {
-        if (KdeConnect.devices.length > 0) {
-            phone.awayName = "";
-            return;
-        }
-        if (KdeConnect.usingCaelestiaConnect) {
-            phone.awayName = KdeConnect.pairedOffline[0]?.name ?? "";
-            return;
-        }
-        if (KdeConnect.available && !away.running)
-            away.running = true;
-    }
-
     // No header: the phone's own name heads the card, and four cells have no height to spare for both
     title: ""
     icon: "smartphone"
     padding: phone.compact ? Tokens.padding.large : Tokens.padding.largeIncreased
-
-    Component.onCompleted: refreshAway()
-
-    Connections {
-        function onDevicesChanged(): void {
-            phone.refreshAway();
-        }
-
-        function onPairedOfflineChanged(): void {
-            phone.refreshAway();
-        }
-
-        function onAvailableChanged(): void {
-            phone.refreshAway();
-        }
-
-        target: KdeConnect
-    }
-
-    Process {
-        id: away
-
-        command: ["kdeconnect-cli", "--list-devices"]
-
-        // "- Name: id (paired)" for each known device; the first paired one is the phone
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const match = text.split("\n").map(l => l.match(/^- (.+): \S+ \(paired/)).find(m => m);
-                phone.awayName = match ? match[1] : "";
-            }
-        }
-    }
 
     // A confirmation is read once and then gets out of the way
     Timer {
@@ -244,7 +197,7 @@ WidgetCard {
                 elide: Text.ElideRight
                 text: {
                     if (!KdeConnect.available)
-                        return KdeConnect.usingCaelestiaConnect ? Tr.tr("Caelestia Connect is off") : Tr.tr("KDE Connect is off");
+                        return Tr.tr("%1 is off").arg(KdeConnect.backendName);
                     return phone.awayName !== "" ? phone.awayName : Tr.tr("No phone paired");
                 }
                 color: Colours.palette.onSurface
@@ -305,7 +258,7 @@ WidgetCard {
             StyledText {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                text: phone.device ? (phone.charging ? Tr.tr("Charging") : Tr.tr("Connected")) : !KdeConnect.available ? (KdeConnect.usingCaelestiaConnect ? Tr.tr("Caelestia Connect is off") : Tr.tr("KDE Connect is off")) : phone.awayName !== "" ? Tr.tr("Out of reach") : Tr.tr("Not paired")
+                text: phone.device ? (phone.charging ? Tr.tr("Charging") : Tr.tr("Connected")) : !KdeConnect.available ? Tr.tr("%1 is off").arg(KdeConnect.backendName) : phone.awayName !== "" ? Tr.tr("Out of reach") : Tr.tr("Not paired")
                 color: Colours.palette.onSurfaceVariant
                 font: Tokens.font.label.small
             }

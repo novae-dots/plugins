@@ -26,7 +26,7 @@ Scope {
             return [
                 {
                     name: Tr.tr("No phone connected"),
-                    desc: KdeConnect.available ? Tr.tr("Pair one with the KDE Connect app") : (KdeConnect.usingCaelestiaConnect ? Tr.tr("Caelestia Connect is not running") : Tr.tr("KDE Connect is not running")),
+                    desc: KdeConnect.available ? Tr.tr("Pair one with the %1 app").arg(KdeConnect.backendName) : Tr.tr("%1 is not running").arg(KdeConnect.backendName),
                     icon: "mobile_off",
                     onClicked: list => list.screenState.launcher = false
                 }
@@ -63,8 +63,8 @@ Scope {
             })
         ];
 
-        if (KdeConnect.usingCaelestiaConnect && KdeConnect.hasApp)
-            items.push(item(Tr.tr("Open Caelestia Connect"), "phonelink_setup", () => KdeConnect.openApp(["--device", id])));
+        if (KdeConnect.hasApp)
+            items.push(item(Tr.tr("Open %1").arg(KdeConnect.backendName), "phonelink_setup", () => KdeConnect.openApp(["--device", id])));
 
         const shelved = Shelf.items.filter(i => !i.isDir).map(i => Shelf.uriFor(i.path));
         if (shelved.length > 0)

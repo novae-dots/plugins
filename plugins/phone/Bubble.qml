@@ -45,7 +45,7 @@ Item {
         if (root.request)
             return `${Tr.tr("Pairing request")}: ${root.request.name}`;
         if (root.transfer)
-            return Tr.tr(root.transfer.direction === "upload" ? "Sending %1" : "Receiving %1").arg(root.transfer.filename);
+            return root.transfer.direction === "upload" ? Tr.tr("Sending %1").arg(root.transfer.filename) : Tr.tr("Receiving %1").arg(root.transfer.filename);
         if (root.device)
             return root.device.name;
         return Tr.tr("Phone");
@@ -130,7 +130,7 @@ Item {
 
         TapHandler {
             onTapped: {
-                if (KdeConnect.usingCaelestiaConnect && KdeConnect.hasApp)
+                if (KdeConnect.hasApp)
                     KdeConnect.openApp([]);
                 else
                     KdeConnect.refresh();
@@ -209,7 +209,7 @@ Item {
             IconButton {
                 Layout.alignment: Qt.AlignVCenter
                 Layout.rightMargin: Tokens.spacing.extraSmall
-                visible: root.request === null && KdeConnect.usingCaelestiaConnect && KdeConnect.hasApp
+                visible: root.request === null && KdeConnect.hasApp
                 icon: "open_in_new"
                 type: IconButton.Text
                 padding: Tokens.padding.extraSmall / 2
