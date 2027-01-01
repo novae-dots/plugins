@@ -17,7 +17,7 @@ keeps its settings for next time.
 
 | Plugin | What it does |
 |---|---|
-| [KDE Connect integration](plugins/phone) | Send files to, browse and mirror an Android phone, run its apps in a window, or use it as a second display |
+| [KDE Connect integration](plugins/phone) | Send files to, browse and mirror an Android phone, run its apps in a window, or use it as a second display, over KDE Connect or [Caelestia Connect](https://github.com/maylton/caelestia-connect) |
 | [AI search & chat](plugins/ai) | Ask an AI from the launcher, or chat with it in the sidebar |
 | [GitHub build watcher](plugins/builds) | A GitHub repository's builds in the notch, the taskbar and on the desktop |
 | [Screen time](plugins/screentime) | Time in each app and on each website, and what it cost the battery |
