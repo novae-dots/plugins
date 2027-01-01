@@ -23,6 +23,8 @@ PhoneBackend {
     property bool _startRequested: false
     property bool _startedByUs: false
     property bool _hadState: false
+    // Started, and not connected to since
+    property bool _starting: false
     property var _drops: []
     readonly property bool linkWanted: _wantActive || (passiveWatch && installed)
 
@@ -166,6 +168,11 @@ PhoneBackend {
                 root._startRequested = false;
                 return;
             }
+            // Gone again before it could be connected to, which onAvailableChanged never sees
+            if (root._starting && !root._countDrop()) {
+                root._startRequested = false;
+                return;
+            }
             _command(["systemctl", "--user", "start", unitName], startCode => {
                 if (startCode === 0) {
                     root._startedByUs = true;
@@ -179,11 +186,26 @@ PhoneBackend {
                     root._startRequested = false;
                     Quickshell.execDetached(["systemctl", "--user", "stop", root.unitName]);
                 } else {
+                    // Lets the reconnect timer look at it again if it does not come up
+                    root._startRequested = false;
+                    root._starting = true;
                     ccSocket.connected = false;
                     ccSocket.connected = true;
                 }
             });
         });
+    }
+
+    // Notes that the daemon stopped by itself. False once it has done so too often to start it again
+    function _countDrop(): bool {
+        _starting = false;
+        const now = Date.now();
+        _drops = [..._drops.filter(t => now - t < 60000), now];
+        if (_drops.length < 3)
+            return true;
+        console.warn(lc, "caelestia-connectd keeps stopping, giving up");
+        failed = true;
+        return false;
     }
 
     function _isPaired(deviceId: string): bool {
@@ -226,6 +248,7 @@ PhoneBackend {
     function deactivate(done: var): void {
         _wantActive = false;
         _startRequested = false;
+        _starting = false;
         ccSocket.connected = linkWanted;
         // Switching backends: always stop, both daemons share the port
         if (installed) {
@@ -239,6 +262,7 @@ PhoneBackend {
     function deactivateDetached(): void {
         _wantActive = false;
         _startRequested = false;
+        _starting = false;
         ccSocket.connected = false;
         // Only stop what this plugin started
         if (installed && _startedByUs)
@@ -250,16 +274,13 @@ PhoneBackend {
     onAvailableChanged: {
         if (available) {
             _hadState = true;
+            _starting = false;
             failed = false;
         } else if (_hadState) {
-            // Daemon went away: try to bring it back, otherwise fall back to another backend
+            // Daemon went away: try to bring it back, otherwise fall back to another backend. Not when it was
+            // stopped on purpose, to switch to another one
             _hadState = false;
-            const now = Date.now();
-            _drops = [..._drops.filter(t => now - t < 60000), now];
-            if (_drops.length >= 3) {
-                console.warn(lc, "caelestia-connectd keeps stopping, giving up");
-                failed = true;
-            } else if (_wantActive) {
+            if (_wantActive && _countDrop()) {
                 _startRequested = false;
                 _ensureService();
             }
@@ -273,6 +294,7 @@ PhoneBackend {
 
     function startService(): void {
         _startRequested = false;
+        _starting = false;
         _drops = [];
         failed = false;
         activate();
