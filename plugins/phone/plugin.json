@@ -6,17 +6,18 @@
     "icon": "smartphone",
     "tint": "#90caf9",
     "category": "tools",
-    "summary": "Send files to, browse and mirror an Android phone over KDE Connect",
-    "description": "Adds a phone card to the utilities panel: send files, browse the phone's storage, mirror its screen, open its apps in a window or use it as a second display. The phone needs the KDE Connect app, paired with this computer.",
+    "summary": "Send files to, browse and mirror an Android phone over KDE Connect or Caelestia Connect",
+    "description": "Adds a phone card to the utilities panel, a taskbar/notch quick popout, a desktop widget and launcher actions: send files, browse storage, mirror the screen, open apps in a window or use the phone as a second display. Works with either kdeconnectd or caelestia-connectd.",
     "features": [
-        "Utilities card",
-        "Send and browse files",
-        "Needs KDE Connect"
+        "Utilities card & taskbar popout",
+        "Send, browse & mirror phone",
+        "KDE Connect or Caelestia Connect"
     ],
-    "usage": "The phone card shows in the utilities panel. Pair your phone with KDE Connect first.",
+    "usage": "The phone card shows in the utilities panel and taskbar. Pair your phone with KDE Connect or Caelestia Connect first; pick a backend in the plugin settings if both are installed.",
     "service": "Service.qml",
     "settings": "Settings.qml",
     "provides": {
+        "activity": "Activity.qml",
         "card": "Card.qml",
         "panel": "Panel.qml",
         "batteries": "Batteries.qml",

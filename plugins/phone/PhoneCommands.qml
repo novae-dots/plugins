@@ -1,13 +1,11 @@
 pragma Singleton
 
-import QtCore
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Caelestia.I18n
 
-// What the phone can run on this computer. The KDE Connect app lists whatever is in the daemon's
-// settings under Run command, so these are written there, beside any the user has added.
+// What the phone can run on this computer. Each PhoneBackend writes these into its own store
+// beside any commands the user has added.
 Singleton {
     id: root
 
@@ -41,7 +39,7 @@ Singleton {
         const given = Array.from(PhoneSettings.values.commandDevices);
         if (!enabled) {
             for (const id of given)
-                write(id, false);
+                KdeConnect.writeCommands(id, prefix, commands, false);
             if (given.length > 0)
                 PhoneSettings.values.commandDevices = [];
             return;
@@ -49,7 +47,7 @@ Singleton {
 
         const ids = KdeConnect.devices.map(d => d.id);
         for (const id of ids)
-            write(id, true);
+            KdeConnect.writeCommands(id, prefix, commands, true);
         const missing = ids.filter(id => !given.includes(id));
         if (missing.length > 0)
             PhoneSettings.values.commandDevices = given.concat(missing);
@@ -58,54 +56,8 @@ Singleton {
     // Takes them back from every phone, for when the plugin is removed
     function clear(): void {
         for (const id of PhoneSettings.values.commandDevices)
-            write(id, false);
+            KdeConnect.writeCommands(id, prefix, commands, false);
         PhoneSettings.values.commandDevices = [];
-    }
-
-    function write(deviceId: string, on: bool): void {
-        if (!/^\w+$/.test(deviceId))
-            return;
-
-        const store = storeComp.createObject(root, {
-            location: `file://${Quickshell.env("XDG_CONFIG_HOME") || `${Quickshell.env("HOME")}/.config`}/kdeconnect/${deviceId}/kdeconnect_runcommand/config`
-        });
-
-        const text = root.decode(store.value("commands", ""));
-        let current = {};
-        try {
-            current = text ? JSON.parse(text) : {};
-        } catch (e) {
-            // Not something to write over: the user's own commands may be in there
-            console.warn(lc, `Could not read the commands of ${deviceId}`);
-            store.destroy();
-            return;
-        }
-
-        const next = {};
-        for (const key of Object.keys(current))
-            if (!key.startsWith(prefix))
-                next[key] = current[key];
-        if (on)
-            Object.assign(next, commands);
-
-        if (JSON.stringify(next) !== JSON.stringify(current)) {
-            store.setValue("commands", JSON.stringify(next));
-            store.sync();
-            // What the daemon's own settings page sends, for it to pass the new list to the phone
-            Quickshell.execDetached(["busctl", "--user", "emit", `/kdeconnect/${deviceId}/kdeconnect_runcommand`, "org.kde.kdeconnect.config", "configChanged"]);
-        }
-        store.destroy();
-    }
-
-    // The daemon keeps the list as bytes, which arrive here as an ArrayBuffer
-    function decode(value: var): string {
-        if (typeof value === "string")
-            return value;
-        const bytes = new Uint8Array(value);
-        let escaped = "";
-        for (const byte of bytes)
-            escaped += "%" + byte.toString(16).padStart(2, "0");
-        return decodeURIComponent(escaped);
     }
 
     onEnabledChanged: sync()
@@ -116,19 +68,10 @@ Singleton {
             root.sync();
         }
 
+        function onActiveChanged(): void {
+            root.sync();
+        }
+
         target: KdeConnect
-    }
-
-    Component {
-        id: storeComp
-
-        Settings {}
-    }
-
-    LoggingCategory {
-        id: lc
-
-        name: "caelestia.qml.plugins.phone.commands"
-        defaultLogLevel: LoggingCategory.Info
     }
 }

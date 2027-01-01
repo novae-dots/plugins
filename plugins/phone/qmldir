@@ -4,3 +4,4 @@ singleton PhoneSettings 1.0 PhoneSettings.qml
 singleton PhoneSignal 1.0 PhoneSignal.qml
 singleton PhoneCommands 1.0 PhoneCommands.qml
 singleton SecondScreen 1.0 SecondScreen.qml
+singleton PhoneNotices 1.0 PhoneNotices.qml

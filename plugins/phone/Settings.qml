@@ -8,6 +8,35 @@ import qs.modules.nexus.common
 ColumnLayout {
     id: root
 
+    MenuItem {
+        id: autoBackendItem
+
+        readonly property string value: "auto"
+
+        text: Tr.tr("Automatic")
+        icon: "auto_awesome"
+    }
+
+    Component {
+        id: backendItemComp
+
+        MenuItem {
+            property string value
+        }
+    }
+
+    readonly property list<MenuItem> backends: {
+        const items = [autoBackendItem];
+        for (const b of KdeConnect.backends) {
+            items.push(backendItemComp.createObject(root, {
+                value: b.backendId,
+                text: b.name,
+                icon: b.icon
+            }));
+        }
+        return items;
+    }
+
     readonly property list<MenuItem> sides: [
         MenuItem {
             readonly property string value: "right"
@@ -41,8 +70,49 @@ ColumnLayout {
         text: Tr.tr("Phone share")
     }
 
-    ToggleRow {
+    SelectRow {
         first: true
+        label: Tr.tr("Backend")
+        subtext: {
+            if (!KdeConnect.available)
+                return KdeConnect.active.failed ? Tr.tr("Using %1 (failed to start)").arg(KdeConnect.backendName) : Tr.tr("Using %1 (not running)").arg(KdeConnect.backendName);
+            return Tr.tr("Using %1").arg(KdeConnect.backendName);
+        }
+
+        Component.onCompleted: {
+            const row = children.find(c => c.layoutDirection !== undefined);
+            if (row)
+                retryButton.parent = row;
+        }
+
+        IconButton {
+            id: retryButton
+
+            visible: KdeConnect.anyFailed
+            type: IconButton.Tonal
+            icon: "refresh"
+            onClicked: KdeConnect.retry()
+        }
+        menuItems: root.backends
+        active: root.backends.find(b => b.value === PhoneSettings.values.backend) ?? root.backends[0]
+        onSelected: item => PhoneSettings.values.backend = item.value
+    }
+
+    ToggleRow {
+        text: Tr.tr("Show taskbar icon")
+        subtext: Tr.tr("Phone status and quick actions in the taskbar while a phone is connected")
+        checked: PhoneSettings.values.showBarIcon
+        onToggled: PhoneSettings.values.showBarIcon = checked
+    }
+
+    ToggleRow {
+        text: Tr.tr("Show notch bubble")
+        subtext: Tr.tr("Phone status beside the notch while a phone is connected, and pairing requests as they come in")
+        checked: PhoneSettings.values.showNotchBubble
+        onToggled: PhoneSettings.values.showNotchBubble = checked
+    }
+
+    ToggleRow {
         text: Tr.tr("Hide when no phone is connected")
         subtext: Tr.tr("Only show the phone card while a phone is in reach, including one waiting to be paired")
         checked: PhoneSettings.values.autoHide

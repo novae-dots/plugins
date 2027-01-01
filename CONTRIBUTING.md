@@ -89,6 +89,8 @@ notch, and a mark in the taskbar whenever the notch cannot show it.
 - `bar`: the file for the taskbar, as big as `Tokens.sizes.bar.innerWidth`
 - `details`: optional, a file for the panel that opens when the taskbar's is hovered
 
+Leave `bubble` or `bar` empty to keep it out of the notch or the taskbar.
+
 Files are given as `Qt.resolvedUrl("Bubble.qml")`. `plugins/builds` has all of them.
 
 ### A desktop widget

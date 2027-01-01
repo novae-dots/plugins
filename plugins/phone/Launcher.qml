@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Caelestia
 import Caelestia.I18n
 import qs.components.filedialog
@@ -27,7 +26,7 @@ Scope {
             return [
                 {
                     name: Tr.tr("No phone connected"),
-                    desc: KdeConnect.available ? Tr.tr("Pair one with the KDE Connect app") : Tr.tr("KDE Connect is not running"),
+                    desc: KdeConnect.available ? Tr.tr("Pair one with the %1 app").arg(KdeConnect.backendName) : Tr.tr("%1 is not running").arg(KdeConnect.backendName),
                     icon: "mobile_off",
                     onClicked: list => list.screenState.launcher = false
                 }
@@ -49,10 +48,23 @@ Scope {
                     }
                 });
 
-        const items = [item(Tr.tr("Ring"), "ring_volume", () => tell(id, "--ring")), item(Tr.tr("Send the clipboard"), "content_paste_go", () => tell(id, "--send-clipboard")), item(Tr.tr("Send files"), "upload_file", () => {
-            picker.deviceId = id;
-            picker.open();
-        })];
+        const items = [
+            item(Tr.tr("Ring"), "ring_volume", () => KdeConnect.ring(id, ok => {
+                if (!ok)
+                    Toaster.toast(Tr.tr("The phone did not respond"), "", "error", Toast.Error);
+            })),
+            item(Tr.tr("Send the clipboard"), "content_paste_go", () => KdeConnect.sendClipboard(id, ok => {
+                if (!ok)
+                    Toaster.toast(Tr.tr("The phone did not respond"), "", "error", Toast.Error);
+            })),
+            item(Tr.tr("Send files"), "upload_file", () => {
+                picker.deviceId = id;
+                picker.open();
+            })
+        ];
+
+        if (KdeConnect.hasApp)
+            items.push(item(Tr.tr("Open %1").arg(KdeConnect.backendName), "phonelink_setup", () => KdeConnect.openApp(["--device", id])));
 
         const shelved = Shelf.items.filter(i => !i.isDir).map(i => Shelf.uriFor(i.path));
         if (shelved.length > 0)
@@ -79,20 +91,6 @@ Scope {
                 SecondScreen.start(id);
             }));
         return items;
-    }
-
-    function tell(id: string, action: string): void {
-        teller.command = ["kdeconnect-cli", "-d", id, action];
-        teller.running = true;
-    }
-
-    Process {
-        id: teller
-
-        onExited: code => { // qmllint disable signal-handler-parameters
-            if (code !== 0)
-                Toaster.toast(Tr.tr("The phone did not respond"), "", "error", Toast.Error);
-        }
     }
 
     Connections {

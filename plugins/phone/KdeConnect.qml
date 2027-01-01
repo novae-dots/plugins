@@ -2,23 +2,14 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Caelestia.I18n
-import Caelestia.Services
+import qs.components.filedialog
+import qs.services
 
+// Unified facade over PhoneBackend implementations. Picks the active backend, serializes
+// daemon handoff (deactivate old -> activate new), and proxies state, actions, and signals.
 Singleton {
     id: root
-
-    readonly property bool available: daemon.available
-    // Only paired devices can share, mount and browse
-    readonly property var devices: daemon.devices.filter(d => d.paired)
-    // Reachable devices which are not paired yet, including ones with a pairing request
-    readonly property var unpairedDevices: daemon.devices.filter(d => !d.paired)
-    readonly property bool downloading: daemon.downloading
-    readonly property string downloadDevice: daemon.downloadDevice
-    readonly property real downloadProgress: daemon.downloadProgress
-    // Kept here rather than in the UI, which is recreated whenever utilities reopens
-    property string downloadName
 
     // Values of a device's pairState, matching KDE Connect's PairState
     readonly property int pairNotPaired: 0
@@ -26,23 +17,71 @@ Singleton {
     readonly property int pairRequestedByPeer: 2
     readonly property int pairPaired: 3
 
-    // The shell runs kdeconnectd as this systemd user unit, so the daemon outlives
-    // shell restarts and can be told apart from one started elsewhere
-    readonly property string unitName: "caelestia-kdeconnect"
-    // Set by Service.qml while the plugin is installed, so that is what runs the daemon.
-    // A daemon started elsewhere is left alone, which is what makes the card usable
-    // with KDE Connect already running.
-    property bool runDaemon
-    // Whether the running daemon is the shell's own unit
-    property bool managed
-    // True while the daemon is being started or stopped
-    property bool daemonBusy
-    // The setting changed while busy, so sync again afterwards
-    property bool syncPending
+    CaelestiaConnectBackend {
+        id: ccBackend
 
-    // Keyed by device id
-    property var mounts: ({})
-    property var mountBusy: ({})
+        passiveWatch: root.runDaemon && PhoneSettings.values.backend === "auto"
+    }
+
+    KdeConnectBackend {
+        id: kdeBackend
+    }
+
+    readonly property list<PhoneBackend> backends: [ccBackend, kdeBackend]
+    readonly property bool probed: backends.every(b => b.probed)
+
+    readonly property PhoneBackend active: {
+        const pref = PhoneSettings.values.backend;
+        const exact = backends.find(b => b.backendId === pref);
+        if (exact)
+            return exact;
+        return backends.find(b => b.live)
+            ?? backends.find(b => b.installed && !b.failed && b.preferred)
+            ?? backends.find(b => b.installed && !b.failed)
+            ?? backends.find(b => b.installed)
+            ?? kdeBackend;
+    }
+
+    readonly property string backendName: active.name
+    readonly property bool hasApp: active.hasApp
+    readonly property bool available: active.available
+    readonly property var devices: active.devices
+    readonly property var pairedOffline: active.pairedOffline
+    readonly property var allPaired: [...devices, ...pairedOffline]
+    readonly property var unpairedDevices: active.unpairedDevices
+    readonly property var pairRequests: unpairedDevices.filter(d => (d.pairState ?? pairNotPaired) === pairRequestedByPeer)
+    readonly property var primary: devices[0] ?? pairedOffline[0] ?? null
+    readonly property var transfers: active.transfers
+    readonly property real transferProgress: {
+        if (transfers.length === 0)
+            return -1;
+        let done = 0;
+        let total = 0;
+        for (const t of transfers) {
+            if ((t.total ?? 0) > 0) {
+                done += t.bytes ?? 0;
+                total += t.total;
+            }
+        }
+        return total > 0 ? Math.max(0, Math.min(1, done / total)) : -1;
+    }
+
+    readonly property bool downloading: active.downloading
+    readonly property string downloadDevice: active.downloadDevice
+    readonly property real downloadProgress: active.downloadProgress
+    property string downloadName: ""
+    // Only while there is a phone to do something with: one in reach, or one asking to be paired
+    readonly property bool barShown: available && (devices.length > 0 || pairRequests.length > 0)
+
+    readonly property var mounts: active.mounts
+    readonly property var mountBusy: active.mountBusy
+    readonly property var signals: active.signals
+    readonly property bool managed: active.managed
+
+    property bool runDaemon: false
+    property PhoneBackend _running: null
+    property bool daemonBusy: false
+    property bool _syncPending: false
 
     signal shared(string device, int count)
     signal shareFailed(string device, string error)
@@ -52,63 +91,75 @@ Singleton {
     signal mountChecked(string device, string path, bool reachable)
     signal pairingFailed(string device, string error)
 
-    function refresh(): void {
-        daemon.refresh();
+    function _syncActive(): void {
+        if (!probed && runDaemon)
+            return;
+        if (daemonBusy) {
+            if (!runDaemon && _running) {
+                _running.deactivateDetached();
+                _running = null;
+            }
+            _syncPending = true;
+            return;
+        }
+
+        if (!runDaemon) {
+            if (_running) {
+                _running.deactivateDetached();
+                _running = null;
+            }
+            return;
+        }
+
+        const next = root.active;
+        if (_running === next)
+            return;
+
+        daemonBusy = true;
+        const finish = () => {
+            // Re-read root.active in case the setting changed while stopping the previous backend
+            const target = root.runDaemon ? root.active : null;
+            root._running = target;
+            if (target)
+                target.activate();
+            root.daemonBusy = false;
+            if (root._syncPending) {
+                root._syncPending = false;
+                root._syncActive();
+            }
+        };
+
+        if (_running)
+            _running.deactivate(finish);
+        else
+            finish();
+    }
+
+    function supports(device: var, feature: string): bool {
+        return active.supports(device, feature);
+    }
+
+    function isReachable(device: var): bool {
+        return !!device && (device.reachable ?? true);
+    }
+
+    function deviceIcon(device: var): string {
+        switch (device?.type) {
+        case "tablet":
+            return "tablet_android";
+        case "tv":
+            return "tv";
+        case "laptop":
+            return "laptop";
+        case "desktop":
+            return "desktop_windows";
+        default:
+            return "smartphone";
+        }
     }
 
     function isPaired(deviceId: string): bool {
         return devices.some(d => d.id === deviceId);
-    }
-
-    function share(deviceId: string, urls: var): void {
-        if (isPaired(deviceId) && urls.length > 0)
-            daemon.share(deviceId, urls);
-    }
-
-    function download(deviceId: string, sourcePath: string): void {
-        if (!isPaired(deviceId) || !sourcePath)
-            return;
-
-        // The storage may disappear under the copy while it is being unmounted
-        if (isMountBusy(deviceId)) {
-            downloadFailed(deviceId, Tr.tr("Phone storage is busy"));
-            return;
-        }
-
-        downloadName = sourcePath.split("/").pop();
-        daemon.download(deviceId, sourcePath);
-    }
-
-    function cancelDownload(): void {
-        daemon.cancelDownload();
-    }
-
-    function mount(deviceId: string): void {
-        if (!isPaired(deviceId) || isMountBusy(deviceId))
-            return;
-
-        setMountBusy(deviceId, true);
-        daemon.mount(deviceId);
-    }
-
-    function unmount(deviceId: string): void {
-        if (!deviceId || isMountBusy(deviceId))
-            return;
-
-        setMountBusy(deviceId, true);
-        daemon.unmount(deviceId);
-    }
-
-    function refreshMount(deviceId: string): void {
-        if (deviceId)
-            daemon.refreshMount(deviceId);
-    }
-
-    // Checks that the mounted storage still responds, without blocking the UI.
-    // A dead mount is unmounted, so check before touching the filesystem.
-    function checkMount(deviceId: string, path: string): void {
-        if (deviceId && path)
-            daemon.checkMount(deviceId, path);
     }
 
     function isMounted(deviceId: string): bool {
@@ -127,191 +178,169 @@ Singleton {
         return mounts[deviceId]?.directories ?? {};
     }
 
-    // The shortest directory is the storage root, the others are inside it
     function storageRoot(deviceId: string): string {
         return Object.keys(directories(deviceId)).sort((a, b) => a.length - b.length)[0] ?? "";
     }
 
-    function setMountBusy(deviceId: string, busy: bool): void {
-        const next = Object.assign({}, mountBusy);
-        next[deviceId] = busy;
-        mountBusy = next;
+    function refresh(): void {
+        active.refresh();
     }
 
-    function setMountState(deviceId: string, mounted: bool, mountPoint: string, directories: var): void {
-        const next = Object.assign({}, mounts);
-        next[deviceId] = {
-            mounted,
-            mountPoint,
-            directories
-        };
-        mounts = next;
+    function share(deviceId: string, urls: var): void {
+        active.share(deviceId, urls);
     }
 
-    // Drops state for devices that went away and refreshes the rest
-    // Sends a pairing request, which the device has to accept
-    function requestPairing(deviceId: string): void {
-        if (deviceId)
-            daemon.requestPairing(deviceId);
+    function ring(deviceId: string, callback: var): void {
+        active.ring(deviceId, callback);
     }
 
-    // Accepts a pairing request the device sent
-    function acceptPairing(deviceId: string): void {
-        if (deviceId)
-            daemon.acceptPairing(deviceId);
+    function sendClipboard(deviceId: string, callback: var): void {
+        active.sendClipboard(deviceId, callback);
     }
 
-    // Rejects a pairing request the device sent, or cancels one we sent
-    function cancelPairing(deviceId: string): void {
-        if (deviceId)
-            daemon.cancelPairing(deviceId);
+    function ping(deviceId: string, callback: var): void {
+        active.ping(deviceId, callback);
     }
 
-    function unpair(deviceId: string): void {
+    function media(deviceId: string, action: string): void {
+        active.media(deviceId, action);
+    }
+
+    function browse(deviceId: string): void {
+        active.browse(deviceId);
+    }
+
+    function pickAndShare(deviceId: string): void {
         if (!isPaired(deviceId))
             return;
-
-        // Unpairing unloads the SFTP plugin, which unmounts the storage under the copy
-        if (downloading && downloadDevice === deviceId)
-            cancelDownload();
-
-        daemon.unpair(deviceId);
+        sharePicker.deviceId = deviceId;
+        sharePicker.open();
     }
 
-    function command(args: list<string>, callback: var): void {
-        const proc = commandComp.createObject(root, {
-            command: args,
-            callback
-        });
-        proc.running = true;
+    function openApp(args: list<string>): void {
+        active.openApp(args);
     }
 
-    function checkManaged(): void {
-        command(["systemctl", "--user", "is-active", "--quiet", unitName], code => managed = code === 0);
+    function download(deviceId: string, sourcePath: string): void {
+        downloadName = sourcePath.split("/").pop();
+        active.downloadName = downloadName;
+        active.download(deviceId, sourcePath);
     }
 
-    function finishSync(): void {
-        daemonBusy = false;
-        checkManaged();
-
-        if (syncPending) {
-            syncPending = false;
-            syncDaemon();
-        }
+    function cancelDownload(): void {
+        active.cancelDownload();
     }
 
-    // Starts or stops the shell's daemon to match the setting. Only runs on shell
-    // start and when the setting changes, so a daemon that fails to start is not
-    // retried in a loop.
-    function syncDaemon(): void {
-        if (daemonBusy) {
-            syncPending = true;
-            return;
-        }
+    function mount(deviceId: string): void {
+        active.mount(deviceId);
+    }
 
-        daemonBusy = true;
-        command(["systemctl", "--user", "is-active", "--quiet", unitName], unitCode => {
-            managed = unitCode === 0;
+    function unmount(deviceId: string): void {
+        active.unmount(deviceId);
+    }
 
-            if (runDaemon && !managed) {
-                // A daemon started elsewhere is left alone instead of starting a second one
-                command(["busctl", "--user", "status", "org.kde.kdeconnect"], busCode => {
-                    if (busCode === 0) {
-                        finishSync();
-                        return;
-                    }
+    function refreshMount(deviceId: string): void {
+        active.refreshMount(deviceId);
+    }
 
-                    command(["systemd-run", "--user", `--unit=${unitName}`, "--collect", "--quiet", "kdeconnectd"], startCode => {
-                        if (startCode !== 0)
-                            console.warn(lc, "Failed to start kdeconnectd");
-                        finishSync();
-                    });
-                });
-            } else if (!runDaemon && managed) {
-                command(["systemctl", "--user", "stop", unitName], stopCode => {
-                    if (stopCode !== 0)
-                        console.warn(lc, "Failed to stop kdeconnectd");
-                    finishSync();
-                });
-            } else {
-                finishSync();
-            }
-        });
+    function checkMount(deviceId: string, path: string): void {
+        active.checkMount(deviceId, path);
     }
 
     function syncMounts(): void {
-        const ids = devices.map(d => d.id);
-        const keep = state => {
-            const next = {};
-            for (const id of ids)
-                if (state[id] !== undefined)
-                    next[id] = state[id];
-            return next;
-        };
-
-        mounts = keep(mounts);
-        mountBusy = keep(mountBusy);
-
-        for (const id of ids)
-            refreshMount(id);
+        active.syncMounts();
     }
 
-    Component.onCompleted: syncDaemon()
-    onRunDaemonChanged: syncDaemon()
+    function requestPairing(deviceId: string): void {
+        active.requestPairing(deviceId);
+    }
 
-    KdeConnectDaemon {
-        id: daemon
+    function acceptPairing(deviceId: string): void {
+        active.acceptPairing(deviceId);
+    }
 
-        // Whoever started or stopped the daemon, find out whether it is ours
-        onAvailableChanged: root.checkManaged()
-        onDevicesChanged: root.syncMounts()
-        onShared: (device, count) => root.shared(device, count)
-        onShareFailed: (device, error) => {
-            console.warn(lc, `Failed to share with ${device}: ${error}`);
+    function cancelPairing(deviceId: string): void {
+        active.cancelPairing(deviceId);
+    }
+
+    function unpair(deviceId: string): void {
+        active.unpair(deviceId);
+    }
+
+    readonly property bool anyFailed: active.failed
+
+    // Clears every backend's failed state and tries the daemon again
+    function retry(): void {
+        for (const b of backends)
+            b.resetFailure();
+        active.startService();
+    }
+
+    function startService(): void {
+        active.startService();
+    }
+
+    function writeCommands(deviceId: string, prefix: string, commands: var, on: bool): void {
+        active.writeCommands(deviceId, prefix, commands, on);
+    }
+
+    Component.onCompleted: {
+        for (const b of backends)
+            b.probe();
+    }
+    onProbedChanged: {
+        if (probed)
+            _syncActive();
+    }
+    onRunDaemonChanged: {
+        if (runDaemon && !probed) {
+            for (const b of backends)
+                if (!b.probed)
+                    b.probe();
+        } else {
+            _syncActive();
+        }
+    }
+    onActiveChanged: _syncActive()
+
+    Connections {
+        function onShared(device: string, count: int): void {
+            root.shared(device, count);
+        }
+
+        function onShareFailed(device: string, error: string): void {
             root.shareFailed(device, error);
         }
-        onDownloaded: (device, destinationPath) => root.downloaded(device, destinationPath)
-        onDownloadFailed: (device, error) => {
-            console.warn(lc, `Failed to download from ${device}: ${error}`);
+
+        function onDownloaded(device: string, destinationPath: string): void {
+            root.downloaded(device, destinationPath);
+        }
+
+        function onDownloadFailed(device: string, error: string): void {
             root.downloadFailed(device, error);
         }
-        onDownloadCancelled: device => root.downloadCancelled(device)
-        onMountStateChanged: (device, mounted, mountPoint, directories) => {
-            root.setMountBusy(device, false);
-            root.setMountState(device, mounted, mountPoint, directories);
+
+        function onDownloadCancelled(device: string): void {
+            root.downloadCancelled(device);
         }
-        onMountChecked: (device, path, reachable) => root.mountChecked(device, path, reachable)
-        onMountFailed: (device, error) => {
-            root.setMountBusy(device, false);
-            console.warn(lc, `Failed to change mount state for ${device}: ${error}`);
+
+        function onMountChecked(device: string, path: string, reachable: bool): void {
+            root.mountChecked(device, path, reachable);
         }
-        onPairingFailed: (device, error) => {
-            console.warn(lc, `Pairing with ${device} failed: ${error}`);
+
+        function onPairingFailed(device: string, error: string): void {
             root.pairingFailed(device, error);
         }
+
+        target: root.active
     }
 
-    Component {
-        id: commandComp
+    FileDialog {
+        id: sharePicker
 
-        Process {
-            id: proc
+        property string deviceId
 
-            property var callback
-
-            onExited: code => { // qmllint disable signal-handler-parameters
-                Qt.callLater(() => {
-                    proc.callback?.(code);
-                    proc.destroy();
-                });
-            }
-        }
-    }
-
-    LoggingCategory {
-        id: lc
-
-        name: "caelestia.qml.services.kdeconnect"
-        defaultLogLevel: LoggingCategory.Info
+        title: Tr.tr("Send to phone")
+        onAccepted: path => root.share(deviceId, [Shelf.uriFor(path)])
     }
 }
