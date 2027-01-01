@@ -37,7 +37,7 @@ keeps its settings for next time.
 |---|---|
 | [SDDM login screen](plugins/loginscreen) | A login screen in the shell's colours and wallpaper |
 | [Desktop portals (Wormhole)](plugins/wormhole) | File, screen sharing and permission dialogs that match the shell |
-| [supergfxctl integration](plugins/supergfxctl) | Graphics modes through `supergfxctl`, from the launcher |
+| [ASUS GPU mode](plugins/supergfxctl) | Graphics modes on ASUS laptops through `asusctl`, from the launcher |
 | [Shell priority fix](plugins/scheduling) | Stops ananicy treating the shell as a background daemon |
 
 ### Fun and festive
