@@ -69,7 +69,8 @@ Singleton {
     readonly property string downloadDevice: active.downloadDevice
     readonly property real downloadProgress: active.downloadProgress
     property string downloadName: ""
-    readonly property bool barShown: available && (allPaired.length > 0 || pairRequests.length > 0)
+    // Only while there is a phone to do something with: one in reach, or one asking to be paired
+    readonly property bool barShown: available && (devices.length > 0 || pairRequests.length > 0)
 
     readonly property var mounts: active.mounts
     readonly property var mountBusy: active.mountBusy
