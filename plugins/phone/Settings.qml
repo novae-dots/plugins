@@ -85,9 +85,16 @@ ColumnLayout {
 
     ToggleRow {
         text: Tr.tr("Show taskbar icon")
-        subtext: Tr.tr("Display phone status and quick actions in the taskbar and notch")
+        subtext: Tr.tr("Phone status and quick actions in the taskbar while a phone is connected")
         checked: PhoneSettings.values.showBarIcon
         onToggled: PhoneSettings.values.showBarIcon = checked
+    }
+
+    ToggleRow {
+        text: Tr.tr("Show notch bubble")
+        subtext: Tr.tr("Phone status beside the notch while a phone is connected, and pairing requests as they come in")
+        checked: PhoneSettings.values.showNotchBubble
+        onToggled: PhoneSettings.values.showNotchBubble = checked
     }
 
     ToggleRow {

@@ -13,8 +13,9 @@ PluginSettings {
 
         // Which daemon backend to talk to: "auto", "kdeconnect" or "caelestia-connect"
         property string backend: "auto"
-        // Whether to show a phone icon and quick-action popout in the taskbar / notch
+        // Whether to show a phone icon and quick-action popout in the taskbar, and a bubble by the notch
         property bool showBarIcon: true
+        property bool showNotchBubble: true
         // Whether the card in the utilities panel hides while no phone is in reach
         property bool autoHide: false
         // Whether the phone is offered a few things to run on this computer (PhoneCommands.qml), and the
