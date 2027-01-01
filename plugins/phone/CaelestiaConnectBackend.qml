@@ -21,7 +21,7 @@ PhoneBackend {
 
     property bool _wantActive: false
     property bool _startRequested: false
-    readonly property bool linkWanted: _wantActive || passiveWatch
+    readonly property bool linkWanted: _wantActive || (passiveWatch && installed)
 
     property var _state: ({})
     property int _nextId: 1
