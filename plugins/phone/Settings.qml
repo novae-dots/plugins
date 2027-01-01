@@ -81,11 +81,8 @@ ColumnLayout {
 
         Component.onCompleted: {
             const row = children.find(c => c.layoutDirection !== undefined);
-            if (!row)
-                return;
-            const menuButton = row.children[row.children.length - 1];
-            retryButton.parent = row;
-            retryButton.stackBefore(menuButton);
+            if (row)
+                retryButton.parent = row;
         }
 
         IconButton {
