@@ -68,7 +68,14 @@ PhoneBackend {
             _pendingSync = false;
             _syncUnit();
         } else if (!_wantActive) {
-            _drainDeactivate();
+            // Stopped while the daemon was still starting: deactivateDetached() saw managed=false
+            _command(["systemctl", "--user", "is-active", "--quiet", unitName], code => {
+                if (code === 0 && !root._wantActive) {
+                    root.managed = false;
+                    Quickshell.execDetached(["systemctl", "--user", "stop", root.unitName]);
+                }
+                root._drainDeactivate();
+            });
         }
     }
 
@@ -85,10 +92,12 @@ PhoneBackend {
                 // Leave an externally started daemon alone instead of launching a second one
                 _command(["busctl", "--user", "status", "org.kde.kdeconnect"], busCode => {
                     if (busCode === 0) {
+                        root.failed = false;
                         root._finishSync();
                         return;
                     }
                     _command(["systemd-run", "--user", `--unit=${root.unitName}`, "--collect", "--quiet", "kdeconnectd"], startCode => {
+                        root.failed = startCode !== 0;
                         if (startCode !== 0)
                             console.warn(lc, "Failed to start kdeconnectd");
                         root._finishSync();

@@ -21,6 +21,9 @@ PhoneBackend {
 
     property bool _wantActive: false
     property bool _startRequested: false
+    property bool _startedByUs: false
+    property bool _hadState: false
+    property var _drops: []
     readonly property bool linkWanted: _wantActive || (passiveWatch && installed)
 
     property var _state: ({})
@@ -158,11 +161,19 @@ PhoneBackend {
                 root._startRequested = false;
                 return;
             }
-            if (activeCode === 0)
+            if (activeCode === 0) {
+                // Possibly still shutting down after a crash: let the reconnect timer retry
+                root._startRequested = false;
                 return;
+            }
             _command(["systemctl", "--user", "start", unitName], startCode => {
+                if (startCode === 0) {
+                    root._startedByUs = true;
+                    root.managed = true;
+                }
                 if (startCode !== 0) {
                     root._startRequested = false;
+                    root.failed = true;
                     console.warn(lc, "Failed to start caelestia-connectd");
                 } else if (!root._wantActive) {
                     root._startRequested = false;
@@ -216,9 +227,12 @@ PhoneBackend {
         _wantActive = false;
         _startRequested = false;
         ccSocket.connected = linkWanted;
-        if (installed)
+        // Switching backends: always stop, both daemons share the port
+        if (installed) {
+            _startedByUs = false;
+            managed = false;
             _command(["systemctl", "--user", "stop", unitName], () => done?.());
-        else
+        } else
             done?.();
     }
 
@@ -226,12 +240,41 @@ PhoneBackend {
         _wantActive = false;
         _startRequested = false;
         ccSocket.connected = false;
-        if (installed)
+        // Only stop what this plugin started
+        if (installed && _startedByUs)
             Quickshell.execDetached(["systemctl", "--user", "stop", unitName]);
+        _startedByUs = false;
+        managed = false;
+    }
+
+    onAvailableChanged: {
+        if (available) {
+            _hadState = true;
+            failed = false;
+        } else if (_hadState) {
+            // Daemon went away: try to bring it back, otherwise fall back to another backend
+            _hadState = false;
+            const now = Date.now();
+            _drops = [..._drops.filter(t => now - t < 60000), now];
+            if (_drops.length >= 3) {
+                console.warn(lc, "caelestia-connectd keeps stopping, giving up");
+                failed = true;
+            } else if (_wantActive) {
+                _startRequested = false;
+                _ensureService();
+            }
+        }
+    }
+
+    function resetFailure(): void {
+        _drops = [];
+        failed = false;
     }
 
     function startService(): void {
         _startRequested = false;
+        _drops = [];
+        failed = false;
         activate();
         ccReconnect.restart();
     }
@@ -517,6 +560,8 @@ PhoneBackend {
         onTriggered: {
             ccSocket.connected = false;
             ccSocket.connected = true;
+            if (root._wantActive && !root.failed)
+                root._ensureService();
         }
     }
 

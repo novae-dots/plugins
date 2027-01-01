@@ -36,7 +36,8 @@ Singleton {
         if (exact)
             return exact;
         return backends.find(b => b.live)
-            ?? backends.find(b => b.installed && b.preferred)
+            ?? backends.find(b => b.installed && !b.failed && b.preferred)
+            ?? backends.find(b => b.installed && !b.failed)
             ?? backends.find(b => b.installed)
             ?? kdeBackend;
     }
@@ -264,6 +265,15 @@ Singleton {
 
     function unpair(deviceId: string): void {
         active.unpair(deviceId);
+    }
+
+    readonly property bool anyFailed: active.failed
+
+    // Clears every backend's failed state and tries the daemon again
+    function retry(): void {
+        for (const b of backends)
+            b.resetFailure();
+        active.startService();
     }
 
     function startService(): void {

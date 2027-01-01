@@ -75,8 +75,26 @@ ColumnLayout {
         label: Tr.tr("Backend")
         subtext: {
             if (!KdeConnect.available)
-                return Tr.tr("Using %1 (not running)").arg(KdeConnect.backendName);
+                return KdeConnect.active.failed ? Tr.tr("Using %1 (failed to start)").arg(KdeConnect.backendName) : Tr.tr("Using %1 (not running)").arg(KdeConnect.backendName);
             return Tr.tr("Using %1").arg(KdeConnect.backendName);
+        }
+
+        Component.onCompleted: {
+            const row = children.find(c => c.layoutDirection !== undefined);
+            if (!row)
+                return;
+            const menuButton = row.children[row.children.length - 1];
+            retryButton.parent = row;
+            retryButton.stackBefore(menuButton);
+        }
+
+        IconButton {
+            id: retryButton
+
+            visible: KdeConnect.anyFailed
+            type: IconButton.Tonal
+            icon: "refresh"
+            onClicked: KdeConnect.retry()
         }
         menuItems: root.backends
         active: root.backends.find(b => b.value === PhoneSettings.values.backend) ?? root.backends[0]

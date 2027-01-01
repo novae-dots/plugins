@@ -27,6 +27,10 @@ Scope {
     // --- Lifecycle & status ---
     property bool live: false                   // True only on an active daemon connection
     property bool available: false              // Ready to serve devices and actions
+    property bool failed: false                 // Daemon could not be (re)started; Automatic skips this backend
+    function resetFailure(): void {
+        failed = false;
+    }
     property bool managed: false                // True if daemon is managed by the plugin
 
     function probe(): void {}
