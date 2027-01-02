@@ -1,0 +1,3 @@
+singleton SongId 1.0 SongId.qml
+singleton SongIdSettings 1.0 SongIdSettings.qml
+SongIcon 1.0 SongIcon.qml

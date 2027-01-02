@@ -1,0 +1,24 @@
+{
+    "id": "songid",
+    "api": 2,
+    "name": "Song recognition",
+    "author": "novae",
+    "icon": "music_cast",
+    "tint": "#80cbc4",
+    "category": "media",
+    "summary": "Find out what song is playing, on this computer or around you",
+    "description": "Listens to what this computer is playing, or to the microphone, and says which song it is in the notch. Songs are recognised by Shazam through SongRec, which sends it a fingerprint of the sound rather than the recording. It only listens when you ask it to.",
+    "features": [
+        "Computer audio or microphone",
+        "Remembers what it found",
+        "Needs SongRec"
+    ],
+    "usage": "Start it from the right-click menu or the utilities panel, or type >song in the launcher to pick what to listen to and see the songs it found before. It can be bound to a key as caelestia:plugin-songid.",
+    "service": "Service.qml",
+    "settings": "Settings.qml",
+    "provides": {
+        "action": "Action.qml",
+        "activity": "Activity.qml",
+        "launcher": "Launcher.qml"
+    }
+}

@@ -30,6 +30,7 @@ keeps its settings for next time.
 |---|---|
 | [Music player & library](plugins/music) | Plays your own music from a tab in the sidebar |
 | [System-wide equalizer](plugins/equalizer) | Ten bands for everything you hear |
+| [Song recognition](plugins/songid) | Names the song playing on the computer or around you, with Shazam through [SongRec](https://github.com/marin-m/SongRec) |
 
 ### System
 
