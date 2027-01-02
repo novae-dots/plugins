@@ -60,6 +60,20 @@ share it from a repository of your own.
 - [`sddm`](sddm) is the theme the SDDM login screen plugin installs, and how to install it without the plugin
 - [`assets`](assets) has the font the theme uses
 
+## Credits
+
+- **[Wormhole](https://github.com/AstraSuite/Wormhole)** - Material 3 `xdg-desktop-portal` backend by
+  [@dim-ghub](https://github.com/dim-ghub) and the AstraSuite contributors.
+
+- **equalizer** - from
+  [caelestia-equalizer](https://github.com/DevMagician543/caelestia-equalizer) by [@DevMagician543](https://github.com/DevMagician543).
+
+- **KDE-Connect card** - based on [PR #4](https://github.com/novae-dots/shell/pull/4) by
+  [@Mestane](https://github.com/Mestane).
+- **[Caelestia Connect](https://github.com/maylton/caelestia-connect)** - the phone's taskbar icon, notch bubble
+  and popout, by [@maylton](https://github.com/maylton), brought to the plugin by
+  [@GwynnN7](https://github.com/GwynnN7) in [PR #3](https://github.com/novae-dots/plugins/pull/3).
+
 ## Licence
 
 [GPL-3.0](LICENSE). The font in `assets/google-sans-flex` is under its own licence, included next to it.
